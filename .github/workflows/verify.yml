@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
-          python -c "import json,sys; assert json.load(open(sys.argv[1]))['frameworkRevision'] == 'fb57da5f945d02ef4f98dfd9409a72b7cce74268'" "$RUNNER_TEMP/flutter-version.json"
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "fb57da5f945d02ef4f98dfd9409a72b7cce74268"
+          flutter config --no-analytics
           JAVA_HOME="${JAVA_HOME_17_X64:?JDK17 required for sdkmanager}" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-31' 'build-tools;30.0.3' 'build-tools;36.0.0' 'ndk;21.1.6352462'
           export JAVA_HOME="${JAVA_HOME_11_X64:?JDK11 required}"
           export PATH="$JAVA_HOME/bin:$PATH"
