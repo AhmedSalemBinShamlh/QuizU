@@ -1,0 +1,64 @@
+name: Verify Flutter Android app
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+  push:
+    branches: [main, ci/android-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.0.1'
+          channel: stable
+      - name: Verify original SDK, tests and unsigned ARM64 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
+          python -c "import json,sys; assert json.load(open(sys.argv[1]))['frameworkRevision'] == 'fb57da5f945d02ef4f98dfd9409a72b7cce74268'" "$RUNNER_TEMP/flutter-version.json"
+          JAVA_HOME="${JAVA_HOME_17_X64:?JDK17 required for sdkmanager}" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-31' 'build-tools;30.0.3' 'build-tools;36.0.0' 'ndk;21.1.6352462'
+          export JAVA_HOME="${JAVA_HOME_11_X64:?JDK11 required}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          flutter pub get
+          git diff --exit-code pubspec.lock
+          flutter test
+          OWNER_CI_UNSIGNED=1 flutter build apk --release --target-platform android-arm64 --build-number "$((10000 + GITHUB_RUN_NUMBER))"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          "$sdk/aapt2" dump badging "$apk" > "$RUNNER_TEMP/apk-manifest.txt"
+          grep -F "package: name='com.ahmedsalembinshamlh.quizu' versionCode='$((10000 + GITHUB_RUN_NUMBER))' " "$RUNNER_TEMP/apk-manifest.txt"
+          python - "$apk" <<'PYAPK'
+          from zipfile import ZipFile
+          from sys import argv
+          with ZipFile(argv[1]) as z:
+              assert z.testzip() is None
+              libs = {x for x in z.namelist() if x.startswith('lib/') and x.endswith('.so')}
+              assert {x.split('/')[1] for x in libs} == {'arm64-v8a'}
+              assert {'lib/arm64-v8a/libapp.so','lib/arm64-v8a/libflutter.so'} <= libs
+          PYAPK
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo 'Verification input was unexpectedly signed'; exit 1
+          fi
+          echo 'Unsigned ARM64 compiled successfully. No APK artifact or release is published.'
+  release_preconditions:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Hold distribution until licensed release identity is verified
+        run: |
+          echo 'Distribution intentionally held: mandatory owner-signed license activation and a verified durable APK signer are not yet configured.'
+          echo 'No preview, test APK, public release, or unlicensed package is published.'

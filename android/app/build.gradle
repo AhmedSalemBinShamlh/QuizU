@@ -25,6 +25,14 @@ apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply from: "$flutterRoot/packages/flutter_tools/gradle/flutter.gradle"
 
+def ciUnsigned = System.getenv('OWNER_CI_UNSIGNED') == '1'
+def signingFile = rootProject.file('key.properties')
+def signingProperties = new Properties()
+if (signingFile.exists()) {
+    signingFile.withInputStream { signingProperties.load(it) }
+}
+def hasOwnerSigning = ['keyAlias','keyPassword','storeFile','storePassword'].every { signingProperties.getProperty(it) }
+
 android {
     compileSdkVersion flutter.compileSdkVersion
     ndkVersion flutter.ndkVersion
@@ -53,13 +61,22 @@ android {
         versionName flutterVersionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig signingConfigs.debug
+    signingConfigs {
+        if (hasOwnerSigning) {
+            release {
+                keyAlias signingProperties['keyAlias']
+                keyPassword signingProperties['keyPassword']
+                storeFile rootProject.file(signingProperties['storeFile'])
+                storePassword signingProperties['storePassword']
+            }
         }
     }
+    buildTypes {
+        release {
+            signingConfig ciUnsigned ? null : (hasOwnerSigning ? signingConfigs.release : null)
+        }
+    }
+
 }
 
 flutter {

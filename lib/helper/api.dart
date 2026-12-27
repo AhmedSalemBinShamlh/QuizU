@@ -41,7 +41,7 @@ Future<dynamic> login({required String mobile, required String otp}) async {
   // http.StreamedResponse response = await request.send();
 
   if (request.statusCode == 201) {
-    print(request.body);
+    // Do not log potentially sensitive response bodies.
     Map login = jsonDecode(request.body);
     sharedPref.setString("token", login["token"]);
     return login;
@@ -64,7 +64,7 @@ Future<void> postingTheNewUserName(String name) async {
   // http.StreamedResponse response = await request.send();
 
   if (request.statusCode == 200) {
-    print(request.body);
+    // Do not log potentially sensitive response bodies.
   } else {
     print(request.reasonPhrase);
   }
@@ -138,7 +138,7 @@ void userScore(int score) async {
   // http.StreamedResponse response = await request.send();
 
   if (request.statusCode == 200) {
-    print(request.body);
+    // Do not log potentially sensitive response bodies.
   } else {
     print(request.reasonPhrase);
   }
