@@ -1,0 +1,78 @@
+name: Owner V2 isolated Android emulator proof
+on:
+  push:
+    branches: [ci/owner-v2-proof]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/ci/owner-v2-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.0.1'
+          channel: stable
+      - name: Build and test actual Android proof offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = "fb57da5f945d02ef4f98dfd9409a72b7cce74268"
+          flutter config --no-analytics
+          # Reclaim only unused language tools and different NDKs on the ephemeral hosted runner.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/.ghcup
+          if test -d "$ANDROID_HOME/ndk"; then
+            find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d ! -name '21.1.6352462' -print0 | xargs -0 -r sudo rm -rf --
+          fi
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" --install 'platforms;android-31' 'build-tools;30.0.3' 'build-tools;36.0.0' 'ndk;21.1.6352462' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          export JAVA_HOME="${JAVA_HOME_11_X64:?}"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          k=$(mktemp -d)
+          cleanup() {
+            result=$?
+            if [ "$result" != 0 ] && [ -f "$k/emulator.log" ]; then tail -60 "$k/emulator.log"; fi
+            adb emu kill >/dev/null 2>&1 || true
+            rm -rf "$k"
+            exit "$result"
+          }
+          trap cleanup EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$k/owner-fixture.pem" 2>/dev/null
+          export OWNER_V2_TEST_PRIVATE_KEY="$k/owner-fixture.pem"
+          mkdir -p android/app/src/debug/assets
+          openssl pkey -in "$k/owner-fixture.pem" -pubout -out android/app/src/debug/assets/owner-license-public.pem
+          test ! -e android/app/src/main/assets/owner-license-public.pem
+          flutter pub get
+          git diff --exit-code pubspec.lock
+          flutter test
+          flutter build apk --debug --target-platform android-x64
+          (cd android && ./gradlew :app:assembleDebugAndroidTest)
+          test -c /dev/kvm
+          sudo chmod 666 /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | JAVA_HOME="$JAVA_HOME_17_X64" "$sdk/avdmanager" create avd -n owner-proof -k 'system-images;android-35;google_apis;x86_64' --force --path "$ANDROID_AVD_HOME/owner-proof.avd"
+          emulator -accel-check
+          adb start-server
+          emulator -avd owner-proof -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on -cores 2 -memory 2048 -partition-size 2048 > "$k/emulator.log" 2>&1 &
+          emu=$!
+          for i in $(seq 1 180); do
+            kill -0 "$emu"
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install build/app/outputs/flutter-apk/app-debug.apk
+          probe=$(find build/app/outputs/apk/androidTest -name '*.apk' | head -1)
+          test -s "$probe"
+          adb install "$probe"
+          python3 tool/owner_v2_emulator.py
+          echo 'Proof only. No APK, key, token, or release published.'

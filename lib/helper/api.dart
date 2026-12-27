@@ -1,3 +1,4 @@
+import '../licensing.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -14,6 +15,7 @@ const String myScoreURL = "https://quizu.okoul.com/Score";
 
 //Functions
 Future<bool> tokenVerification() async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {
     'Authorization': token,
@@ -34,6 +36,7 @@ Future<bool> tokenVerification() async {
 }
 
 Future<dynamic> login({required String mobile, required String otp}) async {
+  await requireLicense();
   var request = await http.post(Uri.parse('https://quizu.okoul.com/Login'),
       body: {"OTP": "$otp", "mobile": "$mobile"});
   // request.body = '''{\n    "OTP":"0000",\n    "mobile":"05987654321"\n}''';
@@ -51,6 +54,7 @@ Future<dynamic> login({required String mobile, required String otp}) async {
 }
 
 Future<void> postingTheNewUserName(String name) async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {
     'Authorization': token,
@@ -71,6 +75,7 @@ Future<void> postingTheNewUserName(String name) async {
 }
 
 Future<dynamic> top10Scores() async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {'Authorization': token};
   var request =
@@ -89,6 +94,7 @@ Future<dynamic> top10Scores() async {
 }
 
 Future<dynamic> gettingUserInfo() async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {'Authorization': token};
   var request =
@@ -108,6 +114,7 @@ Future<dynamic> gettingUserInfo() async {
 }
 
 Future<dynamic> gettingQuestions() async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {'Authorization': token};
   var request =
@@ -126,6 +133,7 @@ Future<dynamic> gettingQuestions() async {
 }
 
 void userScore(int score) async {
+  await requireLicense();
   String token = sharedPref.getString("token")!;
   var headers = {
     'Authorization': token,

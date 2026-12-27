@@ -1,8 +1,10 @@
+import '../licensing.dart';
 import 'package:sqflite/sqflite.dart' as sql;
 import 'package:path/path.dart' as path;
 
 class DBHelper {
   static Future<sql.Database> database() async {
+    await requireLicense();
     final dbPath = await sql.getDatabasesPath();
     return await sql.openDatabase(path.join(dbPath, "QuizUDB.db"),
         onCreate: (db, version) async {

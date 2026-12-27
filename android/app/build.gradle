@@ -55,7 +55,8 @@ android {
         applicationId "com.ahmedsalembinshamlh.quizu"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-build-configuration.
-        minSdkVersion flutter.minSdkVersion
+        minSdkVersion Math.max(flutter.minSdkVersion, 26)
+        testInstrumentationRunner "io.owner.licensing.Probe"
         targetSdkVersion flutter.targetSdkVersion
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'licensing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens/login_pages/name_page.dart';
@@ -13,6 +14,7 @@ late SharedPreferences sharedPref;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!await licenseValid()) { runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Activation required'))))); return; }
   sharedPref = await SharedPreferences.getInstance();
   bool validToken = false;
   if (sharedPref.getString("token") != null) {
